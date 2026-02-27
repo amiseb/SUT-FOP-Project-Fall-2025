@@ -193,22 +193,22 @@ struct Talents get_talents(int team, int kit) {
  * ------------------------------------------------------------------------- */
 /* Team 1 */
 static struct Vec2 team1_positions[6] = {
-    {300, CENTER_Y},
-    {250, CENTER_Y-150},
-    {200, CENTER_Y-75},
-    {150, CENTER_Y},
-    {200, CENTER_Y+75},
-    {250, CENTER_Y+150},
+    {350, CENTER_Y},
+    {200, CENTER_Y+100},
+    {200, CENTER_Y-100},
+    {300, CENTER_Y-150},
+    {75, CENTER_Y},
+    {300, CENTER_Y+150},
 };
 
 /* Team 2 */
 static struct Vec2 team2_positions[6] = {
-    {750, CENTER_Y},
-    {800, CENTER_Y-150},
-    {850, CENTER_Y-75},
-    {900, CENTER_Y},
-    {850, CENTER_Y+75},
-    {800, CENTER_Y+150},
+    {650, CENTER_Y},
+    {800, CENTER_Y+100},
+    {800, CENTER_Y-100},
+    {700, CENTER_Y-150},
+    {925, CENTER_Y},
+    {700, CENTER_Y+150},
 };
 
 struct Vec2 get_positions(int team, int kit) {
