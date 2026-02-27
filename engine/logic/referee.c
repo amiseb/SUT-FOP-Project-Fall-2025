@@ -28,6 +28,19 @@ static int goal(float x, float y) {
         // You must check for and print these EXACT logs:
         // printf("GOAL! Right net hit at x:%.2f, y=%.2f\n", x, y);
         // printf("GOAL! Left net hit at x:%.2f, y=%.2f\n", x, y);
+    
+    
+    if (fabs(y - CENTER_Y) + BALL_RADIUS <= GOAL_HEIGHT / 2) {
+        if (PITCH_X - x >= BALL_RADIUS) {
+            printf("GOAL! Left net hit at x:%.2f, y=%.2f\n", x, y);
+            return 2;
+        }
+        if (x - PITCH_X - PITCH_W >= BALL_RADIUS) {
+            printf("GOAL! Right net hit at x:%.2f, y=%.2f\n", x, y); 
+            return 1;
+        }
+    }
+    
 
     return 0; // for now
 }
@@ -48,7 +61,23 @@ static bool out(float x, float y) {
     // TODO 2: implement this function
         // You must check for and print this EXACT log:
         // printf("Ball is out: x=%.2f, y=%.2f\n", x, y);
+
+    bool is_out = false;
+
+    if (PITCH_X - x >= BALL_RADIUS)
+        is_out = true;
+    else if (x - PITCH_X - PITCH_W >= BALL_RADIUS)
+        is_out = true;
+    else if (PITCH_Y - y >= BALL_RADIUS)
+        is_out = true;
+    else if (y - PITCH_Y - PITCH_H >= BALL_RADIUS)
+        is_out = true;
     
+    if (is_out) {
+        printf("Ball is out: x=%.2f, y=%.2f\n", x, y);
+        return true;
+    }
+
     return false; // for now
 }
 
@@ -78,6 +107,24 @@ int referee(struct Scene* scene) {
 
     // TODO 3: implement this function
 
+    float x = scene->ball->position.x;
+    float y = scene->ball->position.y;
+
+    int g = goal(x, y);
+
+    if (g == 1) {
+        scene->first_team->score++;
+        return GOAL;
+    }
+
+    if (g == 2) {
+        scene->second_team->score++;
+        return GOAL;
+    }
+
+    if (out(x, y))
+        return OUT;
+
     return PLAY_ON;   // for now
 }
 
@@ -101,6 +148,25 @@ void verify_talents(struct Talents talents) {
         // You must check for and print this EXACT error:    
             // printf("ERROR: Invalid talents! Values: defence=%d, agility=%d, dribbling=%d, shooting=%d, sum=%d\n",
             //    talents.defence, talents.agility, talents.dribbling, talents.shooting, sum);
+
+    bool is_verified = true;
+    int sum = talents.agility + talents.defence 
+            + talents.dribbling + talents.shooting;
+
+    if (talents.agility < 1 || talents.agility > MAX_TALENT_PER_SKILL)
+        is_verified = false;
+    else if (talents.defence < 1 || talents.defence > MAX_TALENT_PER_SKILL)
+        is_verified = false;
+    else if (talents.dribbling < 1 || talents.dribbling > MAX_TALENT_PER_SKILL)
+        is_verified = false;
+    else if (talents.shooting < 1 || talents.shooting > MAX_TALENT_PER_SKILL)
+        is_verified = false;
+    else if (sum > MAX_TALENT_PER_PLAYER)
+        is_verified = false;
+    
+    if (!is_verified)
+        printf("ERROR: Invalid talents! Values: defence=%d, agility=%d, dribbling=%d, shooting=%d, sum=%d\n",
+            talents.defence, talents.agility, talents.dribbling, talents.shooting, sum);
 }
 
 
@@ -124,6 +190,19 @@ void verify_state(struct Player *player, struct Scene *scene) {
         // You must check for and print this EXACT error:
         // printf(" ERROR: the ball is not yours, you can't shoot! (team %d, player %d)\n",
         //         player->team, player->kit);
+    
+    bool is_verified = true;
+
+    if (player->state == SHOOTING) {
+        if (scene->ball->possessor != player) {
+            is_verified = false;
+            player->state = IDLE;
+        }
+    }
+
+    if (!is_verified)
+        printf(" ERROR: the ball is not yours, you can't shoot! (team %d, player %d)\n",
+            player->team, player->kit);
 }
 
 /**
@@ -145,6 +224,17 @@ void verify_movement(struct Player *player) {
         // You must check for and print these EXACT errors:
         // printf(" ERROR: Demanding to run too fast in dimension x! (team %d, player %d)\n", player->team, player->kit);
         // printf(" ERROR: Demanding to run too fast in dimension y! (team %d, player %d)\n", player->team, player->kit);
+
+    float limit = (player->talents.agility / MAX_TALENT_PER_SKILL) * MAX_PLAYER_VELOCITY;
+
+    if (fabs(player->velocity.x) > limit) {
+        printf(" ERROR: Demanding to run too fast in dimension x! (team %d, player %d)\n", player->team, player->kit);
+        player->velocity.x = (player->velocity.x > 0 ? limit : -limit);
+    }
+    if (fabs(player->velocity.y) > limit) {
+        printf(" ERROR: Demanding to run too fast in dimension y! (team %d, player %d)\n", player->team, player->kit);
+        player->velocity.y = (player->velocity.y > 0 ? limit : -limit);
+    }    
 }
 
 /**
@@ -170,4 +260,31 @@ void verify_shoot(struct Ball *ball, bool kickoff) {
         // printf(" ERROR: Demanding to shoot too fast in dimension x! (team %d, player %d)\n", player->team, player->kit);
         // printf(" ERROR: Demanding to shoot too fast in dimension y! (team %d, player %d)\n", player->team, player->kit);
         // printf(" ERROR: You must pass to your own half! (team %d, player %d)\n", player->team, player->kit);
+    
+    float limit = (ball->possessor->talents.shooting / MAX_TALENT_PER_SKILL) * MAX_BALL_VELOCITY;
+
+    if (fabs(ball->velocity.x) > limit) {
+        printf(" ERROR: Demanding to shoot too fast in dimension x! (team %d, player %d)\n", ball->possessor->team, ball->possessor->kit);
+        ball->velocity.x = (ball->velocity.x > 0 ? limit : -limit); 
+    }
+    if (fabs(ball->velocity.y) > limit) {
+        printf(" ERROR: Demanding to shoot too fast in dimension y! (team %d, player %d)\n", ball->possessor->team, ball->possessor->kit);
+        ball->velocity.y = (ball->velocity.y > 0 ? limit : -limit);
+    }
+    if (kickoff) {
+        if (ball->possessor->team == 1) {
+            if (ball->velocity.x > 0) {
+                printf(" ERROR: You must pass to your own half! (team %d, player %d)\n", ball->possessor->team, ball->possessor->kit);
+                ball->velocity.x = 0.0;
+                ball->velocity.y = 0.0;
+            }
+        }
+        else if (ball->possessor->team == 2) {
+            if (ball->velocity.x < 0) {
+                printf(" ERROR: You must pass to your own half! (team %d, player %d)\n", ball->possessor->team, ball->possessor->kit);
+                ball->velocity.x = 0.0;
+                ball->velocity.y = 0.0;
+            }
+        }
+    }
 }
