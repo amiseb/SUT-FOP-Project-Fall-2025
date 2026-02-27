@@ -39,6 +39,380 @@ bool coach_both_teams = true;
  * Thank you for your attention to this matter!
  * ------------------------------------------------------------------------- */
 
+/* Utilities */
+bool is_out_of_pitch(struct Vec2 position);
+bool opponent_half(Scene *scene, int team);
+void verify_velocity(Player *player);
+struct Vec2 normalize(struct Vec2 a);
+
+/* Roles movement logic */
+static void striker_movement(struct Player *self, Scene *scene);
+static void defender_movement(struct Player *self, Scene *scene);
+static void goalkeeper_movement(struct Player *self, Scene *scene);
+
+/* Roles state logic */
+static void striker_change_state(struct Player *self, Scene *scene);
+static void defender_change_state(struct Player *self, Scene *scene);
+static void goalkeeper_change_state(struct Player *self, Scene *scene);
+
+/* Utilities */
+bool is_out_of_pitch(struct Vec2 position) {
+    return position.x < PITCH_X || position.x > PITCH_X + PITCH_W ||
+           position.y < PITCH_Y || position.y > PITCH_Y + PITCH_H;
+}
+
+bool opponent_half(Scene *scene, int team) {
+struct Ball *ball = scene->ball;
+    if (team == 1) {
+        if (ball->position.x >= CENTER_X)
+            return true;
+        else
+            return false;
+    }
+    else if (team == 2) {
+        if (ball->position.x < CENTER_X)
+            return true;
+        else 
+            return false;
+    }
+}
+
+void verify_velocity(Player *player) {
+    float limit = (player->talents.agility / MAX_TALENT_PER_SKILL) * MAX_PLAYER_VELOCITY;
+
+    if (fabs(player->velocity.x) > limit) {
+        player->velocity.x = (player->velocity.x > 0 ? limit : -limit);
+    }
+    if (fabs(player->velocity.y) > limit) {
+        player->velocity.y = (player->velocity.y > 0 ? limit : -limit);
+    } 
+}
+
+struct Vec2 normalize(struct Vec2 a) {
+    struct Vec2 res;
+    res.x = a.x / lengthVec2(&a);
+    res.y = a.y / lengthVec2(&a);
+    return res;
+}
+
+/* Roles movement logic */
+static void striker_movement(struct Player *self, Scene *scene) {
+
+    int direction = (self->team == 1 ? 1 : -1);
+    Vec2 player_base = get_positions(self->team, self->kit);
+    player_base.x = player_base.x + direction * 200.0f;
+    Vec2 target = player_base;
+    
+    float vertical_offset = get_positions(self->team, self->kit).y - CENTER_Y;
+    float forward_offset = 200.0f;
+    float backward_offset = 200.0f;
+
+    float chase_distance = 400.0f;
+    float press_distance = 200.0f;
+    
+    struct Ball *ball = scene->ball;
+    
+    if (ball->possessor == NULL) {
+        float d = hypotf(ball->position.x - self->position.x, ball->position.y - self->position.y);
+        if (d < chase_distance)
+            target = ball->position;
+        else
+            target = player_base;
+    }
+
+    else if (ball->possessor->team == self->team) {
+        target.x = ball->position.x + direction * forward_offset;
+        target.y = ball->position.y + vertical_offset;
+    }
+
+    else {
+        if (opponent_half(scene, self->team))
+            target = player_base;
+        else {
+            target.x = ball->position.x - direction * press_distance;
+            target.y = ball->position.y + vertical_offset;
+        }
+    }
+
+    if (self->team == 1 && target.x < CENTER_X - backward_offset)
+        target.x = CENTER_X - backward_offset;
+    
+    if (self->team == 2 && target.x > CENTER_X + backward_offset)
+        target.x = CENTER_X + backward_offset;
+
+    Vec2 displacement;
+    vec2_sub(&displacement, &target, &self->position);
+    
+    if (lengthVec2(&displacement) > 10) {
+        Vec2 normalized = normalize(displacement);
+        self->velocity.x = normalized.x * self->talents.agility * MAX_PLAYER_VELOCITY;
+        self->velocity.y = normalized.y * self->talents.agility * MAX_PLAYER_VELOCITY;
+    }
+    else {
+        self->velocity = (Vec2){0, 0};
+    }
+
+    if (is_out_of_pitch(self->position)) {
+        target.x = (self->position.x < PITCH_X) ? PITCH_X : (self->position.x > PITCH_X + PITCH_W) ? PITCH_X + PITCH_W : self->position.x;
+        target.y = (self->position.y < PITCH_Y) ? PITCH_Y : (self->position.y > PITCH_Y + PITCH_H) ? PITCH_Y + PITCH_H : self->position.y;  
+    }
+
+    verify_velocity(self);
+}
+
+static void defender_movement(struct Player *self, Scene *scene) {
+
+    int direction = (self->team == 1 ? 1 : -1);
+    Vec2 player_base = get_positions(self->team, self->kit);
+    player_base.x = player_base.x + direction * 100;
+    Vec2 target = player_base;
+    Vec2 goal_center;
+    goal_center.x = (self->team == 1 ? PITCH_X : PITCH_X + PITCH_W);
+    goal_center.y = CENTER_Y;
+
+    int defense_offset = 100;
+
+    float chase_distance = 400;
+    float block_distance = 200;
+
+    struct Ball *ball = scene->ball;
+    float d = hypotf(ball->position.x - self->position.x, ball->position.y - self->position.y);
+    
+    // logic
+    
+    if (!opponent_half(scene, self->team)) {
+        if (d < block_distance) {
+            target = ball->position;
+        }
+        else {
+            Vec2 direction;
+            vec2_sub(&direction, &goal_center, &ball->position);
+
+            Vec2 normalized = normalize(direction);
+
+            float offset = 120.0f;
+            
+            target.x = goal_center.x - normalized.x * offset;
+            target.y = goal_center.y - normalized.y * offset;
+        }
+    }
+
+    else {
+        target = player_base;
+    }
+    
+    // own-half clamp
+
+    if (self->team == 1 && target.x > CENTER_X - defense_offset)
+        target.x = CENTER_X - defense_offset - 20;
+
+    if (self->team == 2 && target.x < CENTER_X + defense_offset)
+        target.x = CENTER_X + defense_offset + 20;
+
+    // pitch clamp
+
+    if (is_out_of_pitch(self->position)) {
+        target.x = (self->position.x < PITCH_X) ? PITCH_X : (self->position.x > PITCH_X + PITCH_W) ? PITCH_X + PITCH_W : self->position.x;
+        target.y = (self->position.y < PITCH_Y) ? PITCH_Y : (self->position.y > PITCH_Y + PITCH_H) ? PITCH_Y + PITCH_H : self->position.y;
+    }
+
+    // movement
+    
+    Vec2 displacement;
+    vec2_sub(&displacement, &target, &self->position);
+
+    if (lengthVec2(&displacement) > 10) {
+        Vec2 normalized = normalize(displacement);
+        self->velocity.x = normalized.x * self->talents.agility * MAX_PLAYER_VELOCITY;
+        self->velocity.y = normalized.y * self->talents.agility * MAX_PLAYER_VELOCITY;
+    }
+    else
+        self->velocity = (Vec2){0, 0};
+
+    verify_velocity(self);
+}
+
+static void goalkeeper_movement(struct Player *self, Scene *scene) {
+    Vec2 goal_center;
+    goal_center.x = (self->team == 1 ? PITCH_X : PITCH_X + PITCH_W);
+    goal_center.y = CENTER_Y;
+
+    struct Ball *ball = scene->ball;
+    
+    Vec2 target = goal_center;
+    
+    float area_radius = 50.0f;
+    float catch_radius = 100.0f;
+
+    // position in front of ball
+
+    Vec2 goal_to_ball;
+    vec2_sub(&goal_to_ball, &goal_center, &ball->position);
+
+    if (!opponent_half(scene, self->team) && 
+        dotProduct(&ball->velocity, &goal_to_ball) > 0) {
+        Vec2 direction;
+        vec2_sub(&direction, &goal_center, &ball->position);
+        
+        Vec2 normalized = normalize(direction);
+
+        target.x = goal_center.x - normalized.x * area_radius;
+        target.y = goal_center.y - normalized.y * area_radius;
+    }
+
+    // clamp radius
+    Vec2 bias;
+    vec2_sub(&bias, &target, &goal_center);
+
+    if (lengthVec2(&bias) > area_radius) {
+        Vec2 normalized_bias = normalize(bias);
+        normalized_bias.x *= area_radius;
+        normalized_bias.y *= area_radius; 
+        vec2_add(&target, &goal_center, &normalized_bias);
+    }
+
+    // moevement
+
+    Vec2 displacement;
+    vec2_sub(&displacement, &target, &self->position);
+
+    if (lengthVec2(&displacement) > 3.0f) {
+        Vec2 normalized = normalize(displacement);
+        self->velocity.x = normalized.x * self->talents.agility * MAX_PLAYER_VELOCITY;
+        self->velocity.y = normalized.y * self->talents.agility * MAX_PLAYER_VELOCITY;
+    } 
+
+    else {
+        self->velocity = (Vec2){0, 0};
+    }
+
+    verify_velocity(self);
+}
+
+/* Roles state logic */
+static void striker_change_state(struct Player *self, Scene *scene) {
+    struct Ball *ball = scene->ball;
+
+    Vec2 opponent_goal;
+    opponent_goal.x = (self->team == 1 ? PITCH_X + PITCH_W : PITCH_X);
+    opponent_goal.y = CENTER_Y;
+
+    Vec2 player_to_ball;
+    vec2_sub(&player_to_ball, &ball->position, &self->position);
+
+    Vec2 player_to_goal;
+    vec2_sub(&player_to_goal, &opponent_goal, &self->position);
+
+    float interception_range = 120.0f;
+    float shooting_range = 350.0f;
+
+    // striker possesses the ball
+
+    if (ball->possessor == self) {
+        if (lengthVec2(&player_to_goal) < shooting_range) 
+            self->state = SHOOTING;
+        else
+            self->state = MOVING;
+        return;
+    }
+
+    // loose ball
+
+    if (ball->possessor == NULL && lengthVec2(&player_to_ball) < interception_range) {
+        self->state = INTERCEPTING;
+        return;
+    }
+
+    // opponent possesses the ball
+
+    if (ball->possessor->team != self->team) {
+        if (lengthVec2(&player_to_ball) < interception_range)
+            self->state = INTERCEPTING;
+        else
+            self->state = MOVING;
+        return;
+    }
+
+    // teammate possesses the ball
+
+    else {
+        self->state = MOVING;
+        return;
+    }
+}
+
+static void defender_change_state(struct Player *self, Scene *scene) {
+    struct Ball *ball = scene->ball;
+
+    Vec2 player_to_ball;
+    vec2_sub(&player_to_ball, &ball->position, &self->position);
+
+    float interception_range = 120.0f;
+
+    // loose ball
+
+    if (ball->possessor == NULL && lengthVec2(&player_to_ball) < interception_range) {
+        self->state = INTERCEPTING;            
+        return;
+    }
+
+    // defender possesses the ball
+
+    if (ball->possessor == self) {
+        self->state = SHOOTING;
+        return;
+    }
+
+    // opponent possesses the ball in own half 
+
+    if (ball->possessor->team != self->team && !opponent_half(scene, self->team)) {
+        if (lengthVec2(&player_to_ball) < interception_range)
+            self->state = INTERCEPTING;
+        else    
+            self->state = MOVING;
+            
+        return;
+    }
+
+    // ball in own half but far 
+
+    if (!opponent_half(scene, self->team)) {
+        self->state = MOVING;
+        return;
+    }
+
+    // ball in opponent half
+
+    self->state = MOVING;
+}
+
+static void goalkeeper_change_state(struct Player *self, Scene *scene) {
+    struct Ball *ball = scene->ball;
+
+    Vec2 player_to_ball;
+    vec2_sub(&player_to_ball, &ball->position, &self->position);
+
+    float interception_range = 50.0f;
+
+    if (ball->possessor == NULL && lengthVec2(&player_to_ball) < interception_range) {
+        self->state = INTERCEPTING;
+        return;
+    }
+
+    if (ball->possessor == self) {
+        self->state = SHOOTING;
+        return;
+    }
+
+    if (!opponent_half(scene, self->team)) {
+        self->state = MOVING;
+        return;
+    }
+
+    self->state = MOVING;
+}
+
+
 /* Team 1 movement logic */
 void movement_logic_1_0(struct Player *self, struct Scene *scene) { (void)scene; }
 void movement_logic_1_1(struct Player *self, struct Scene *scene) { (void)scene; }
