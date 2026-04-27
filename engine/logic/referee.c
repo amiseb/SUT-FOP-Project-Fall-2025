@@ -78,7 +78,7 @@ static bool out(float x, float y) {
         return true;
     }
 
-    return false; // for now
+    return false;
 }
 
 /**
@@ -125,7 +125,7 @@ int referee(struct Scene* scene) {
     if (out(x, y))
         return OUT;
 
-    return PLAY_ON;   // for now
+    return PLAY_ON;
 }
 
 
@@ -225,16 +225,14 @@ void verify_movement(struct Player *player) {
         // printf(" ERROR: Demanding to run too fast in dimension x! (team %d, player %d)\n", player->team, player->kit);
         // printf(" ERROR: Demanding to run too fast in dimension y! (team %d, player %d)\n", player->team, player->kit);
 
-    float limit = (player->talents.agility / MAX_TALENT_PER_SKILL) * MAX_PLAYER_VELOCITY;
+    float limit = ((float)player->talents.agility / (float)MAX_TALENT_PER_SKILL) * MAX_PLAYER_VELOCITY;
 
     if (fabs(player->velocity.x) > limit) {
-        printf(" ERROR: Demanding to run too fast in dimension x! (team %d, player %d)\n", player->team, player->kit);
         player->velocity.x = (player->velocity.x > 0 ? limit : -limit);
     }
     if (fabs(player->velocity.y) > limit) {
-        printf(" ERROR: Demanding to run too fast in dimension y! (team %d, player %d)\n", player->team, player->kit);
         player->velocity.y = (player->velocity.y > 0 ? limit : -limit);
-    }    
+    } 
 }
 
 /**
@@ -261,7 +259,7 @@ void verify_shoot(struct Ball *ball, bool kickoff) {
         // printf(" ERROR: Demanding to shoot too fast in dimension y! (team %d, player %d)\n", player->team, player->kit);
         // printf(" ERROR: You must pass to your own half! (team %d, player %d)\n", player->team, player->kit);
     
-    float limit = (ball->possessor->talents.shooting / MAX_TALENT_PER_SKILL) * MAX_BALL_VELOCITY;
+    float limit = ((float)ball->possessor->talents.shooting / (float)MAX_TALENT_PER_SKILL) * MAX_BALL_VELOCITY;
 
     if (fabs(ball->velocity.x) > limit) {
         printf(" ERROR: Demanding to shoot too fast in dimension x! (team %d, player %d)\n", ball->possessor->team, ball->possessor->kit);
