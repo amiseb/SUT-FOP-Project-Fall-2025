@@ -921,7 +921,7 @@ PlayerLogicFn get_change_state_logic(int team, int kit) {
  * ------------------------------------------------------------------------- */
 /* Team 1 */
 static struct Talents team1_talents[6] = {
-    {3, 5, 5, 8},
+    {3, 5, 5, 7},
     {7, 6, 2, 5},
     {7, 6, 2, 5},
     {2, 6, 6, 6},
